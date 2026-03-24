@@ -2,138 +2,172 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { positionsApi, tradesApi, riskApi } from '@/lib/api';
-import { useAuthStore } from '@/stores/authStore';
-import { useRouter } from 'next/navigation';
+import { useAuthStore } from '@/stores';
 import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { fmtPnL, fmtChange, stockColor, riskStatusColor } from '@/lib/utils';
+import type { PositionStats, RiskStatus } from '@/types';
+
+function StatusCard({ label, value, color, sub }: { label: string; value: string; color?: string; sub?: string }) {
+  return (
+    <div className="p-4 bg-card rounded-lg border border-border">
+      <div className="text-sm text-muted-foreground mb-1">{label}</div>
+      <div className={`text-2xl font-bold font-mono-num ${color || ''}`}>{value}</div>
+      {sub && <div className="text-xs text-muted-foreground mt-1">{sub}</div>}
+    </div>
+  );
+}
 
 export default function PositionsPage() {
   const router = useRouter();
-  const { isAuthenticated, logout } = useAuthStore();
-  
+  const { isAuthenticated } = useAuthStore();
+
   useEffect(() => {
     if (!isAuthenticated) router.push('/login');
   }, [isAuthenticated, router]);
 
   const { data: positions } = useQuery({
     queryKey: ['positions'],
-    queryFn: () => positionsApi.getAll().then(r => r.data),
+    queryFn: () => positionsApi.getAll(),
     enabled: isAuthenticated,
   });
 
-  const { data: stats } = useQuery({
+  const { data: stats } = useQuery<PositionStats>({
     queryKey: ['positionStats'],
-    queryFn: () => positionsApi.getStats().then(r => r.data),
+    queryFn: () => positionsApi.getStats(),
     enabled: isAuthenticated,
   });
 
-  const { data: riskStatus } = useQuery({
+  const { data: riskStatus } = useQuery<RiskStatus>({
     queryKey: ['riskStatus'],
-    queryFn: () => riskApi.getStatus().then(r => r.data),
+    queryFn: () => riskApi.getStatus(),
     enabled: isAuthenticated,
   });
 
   if (!isAuthenticated) return null;
 
-  const statusColor = {
-    SAFE: 'text-green-500',
-    WARNING: 'text-yellow-500',
-    DANGER: 'text-red-500',
-  };
-
   return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-2xl font-bold">持仓管理</h1>
-          <button onClick={logout} className="px-4 py-2 text-sm bg-secondary rounded">退出</button>
+    <div className="space-y-6">
+      {/* 统计卡片 */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatusCard
+          label="总持仓"
+          value={String(stats?.total_positions ?? 0)}
+          sub="只"
+        />
+        <StatusCard
+          label="持仓市值"
+          value={fmtPnL(stats?.total_value ?? 0).replace('+', '')}
+          sub="元"
+        />
+        <StatusCard
+          label="总盈亏"
+          value={fmtPnL(stats?.total_profit_loss ?? 0)}
+          color={stockColor(stats?.total_profit_loss ?? 0)}
+        />
+        <StatusCard
+          label="盈亏比例"
+          value={fmtChange(stats?.profit_loss_ratio ?? 0)}
+          color={stockColor(stats?.profit_loss_ratio ?? 0)}
+        />
+      </div>
+
+      {/* 风控状态 */}
+      {riskStatus && (
+        <div className={`p-4 rounded-lg border-2 ${riskStatus.overall_status === 'SAFE' ? 'border-success/30 bg-success/5' : riskStatus.overall_status === 'WARNING' ? 'border-warning/30 bg-warning/5' : 'border-destructive/30 bg-destructive/5'}`}>
+          <div className="flex items-center gap-3">
+            <span className={`text-2xl font-bold ${riskStatusColor(riskStatus.overall_status)}`}>
+              {riskStatus.overall_status === 'SAFE' ? '✅ 安全' : riskStatus.overall_status === 'WARNING' ? '⚠️ 预警' : '🚨 危险'}
+            </span>
+            <span className="text-muted-foreground">风险等级 L{riskStatus.risk_level} | 仓位 {riskStatus.position_ratio?.toFixed(1)}%</span>
+          </div>
+          {riskStatus.blocked && (
+            <div className="mt-2 text-destructive text-sm">⛔ 账户已锁定：{riskStatus.block_reason}</div>
+          )}
+        </div>
+      )}
+
+      {/* 持仓明细 */}
+      <div className="bg-card rounded-lg border border-border overflow-hidden">
+        <div className="p-4 border-b border-border flex items-center justify-between">
+          <h2 className="font-semibold">持仓明细</h2>
+          <Link href="/positions/new" className="text-sm px-3 py-1.5 bg-primary text-primary-foreground rounded hover:opacity-90">
+            + 添加持仓
+          </Link>
         </div>
 
-        {/* 统计卡片 */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-          <div className="p-4 bg-card rounded-lg border border-border">
-            <div className="text-sm text-muted-foreground">总持仓</div>
-            <div className="text-2xl font-bold">{stats?.total_positions || 0}</div>
-          </div>
-          <div className="p-4 bg-card rounded-lg border border-border">
-            <div className="text-sm text-muted-foreground">持仓市值</div>
-            <div className="text-2xl font-bold">¥{stats?.total_value?.toLocaleString() || 0}</div>
-          </div>
-          <div className="p-4 bg-card rounded-lg border border-border">
-            <div className="text-sm text-muted-foreground">总盈亏</div>
-            <div className={`text-2xl font-bold ${(stats?.total_profit_loss || 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-              {stats?.total_profit_loss >= 0 ? '+' : ''}{stats?.total_profit_loss?.toLocaleString() || 0}
-            </div>
-          </div>
-          <div className={`p-4 bg-card rounded-lg border border-border ${riskStatus ? 'border-l-4 ' + (riskStatus.overall_status === 'SAFE' ? 'border-l-green-500' : riskStatus.overall_status === 'WARNING' ? 'border-l-yellow-500' : 'border-l-red-500') : ''}`}>
-            <div className="text-sm text-muted-foreground">风控状态</div>
-            <div className={`text-2xl font-bold ${statusColor[riskStatus?.overall_status] || 'text-muted'}`}>
-              {riskStatus?.overall_status === 'SAFE' ? '安全' : riskStatus?.overall_status === 'WARNING' ? '预警' : riskStatus?.overall_status === 'DANGER' ? '危险' : '加载中'}
-            </div>
-          </div>
-        </div>
-
-        {/* 持仓列表 */}
-        <div className="bg-card rounded-lg border border-border">
-          <div className="p-4 border-b border-border">
-            <h2 className="font-semibold">持仓明细</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-muted/50">
-                <tr className="text-left text-sm text-muted-foreground">
-                  <th className="p-3">股票</th>
-                  <th className="p-3">持仓</th>
-                  <th className="p-3">成本</th>
-                  <th className="p-3">现价</th>
-                  <th className="p-3">盈亏</th>
-                  <th className="p-3">盈亏%</th>
-                  <th className="p-3">策略</th>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50">
+              <tr className="text-left text-muted-foreground">
+                <th className="p-3">股票</th>
+                <th className="p-3 text-right">持仓</th>
+                <th className="p-3 text-right">成本</th>
+                <th className="p-3 text-right">现价</th>
+                <th className="p-3 text-right">浮动盈亏</th>
+                <th className="p-3 text-right">盈亏%</th>
+                <th className="p-3 text-center">策略</th>
+                <th className="p-3 text-center">止损价</th>
+              </tr>
+            </thead>
+            <tbody className="table-striped">
+              {(!positions || positions.length === 0) && (
+                <tr>
+                  <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                    暂无持仓，<Link href="/positions/new" className="text-primary hover:underline">添加第一只</Link>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {positions?.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                      暂无持仓，<a href="/positions/new" className="text-primary hover:underline">添加持仓</a>
-                    </td>
-                  </tr>
-                )}
-                {positions?.map((pos: any) => (
-                  <tr key={pos.id} className="border-t border-border hover:bg-muted/30">
+              )}
+              {positions?.map((pos) => {
+                const pl = pos.profit_loss ?? 0;
+                const plRatio = pos.profit_loss_ratio ?? 0;
+                return (
+                  <tr key={pos.id} className="border-t border-border hover:bg-muted/30 transition-colors">
                     <td className="p-3">
                       <div className="font-medium">{pos.stock_name}</div>
                       <div className="text-xs text-muted-foreground">{pos.stock_code}</div>
                     </td>
-                    <td className="p-3">{pos.shares}</td>
-                    <td className="p-3">¥{pos.cost_price}</td>
-                    <td className="p-3">¥{pos.current_price}</td>
-                    <td className={`p-3 ${pos.profit_loss >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                      {pos.profit_loss >= 0 ? '+' : ''}{pos.profit_loss}
+                    <td className="p-3 text-right font-mono-num">{pos.shares}</td>
+                    <td className="p-3 text-right font-mono-num">¥{pos.cost_price}</td>
+                    <td className="p-3 text-right font-mono-num">¥{pos.current_price ?? '-'}</td>
+                    <td className={`p-3 text-right font-mono-num font-medium ${stockColor(pl)}`}>
+                      {fmtPnL(pl)}
                     </td>
-                    <td className={`p-3 ${pos.profit_loss_ratio >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                      {pos.profit_loss_ratio >= 0 ? '+' : ''}{pos.profit_loss_ratio}%
+                    <td className={`p-3 text-right font-mono-num ${stockColor(plRatio)}`}>
+                      {fmtChange(plRatio)}
                     </td>
-                    <td className="p-3">
-                      <span className={`px-2 py-1 rounded text-xs ${
-                        pos.strategy === '妖股' ? 'bg-red-500/20 text-red-500' : 'bg-blue-500/20 text-blue-500'
+                    <td className="p-3 text-center">
+                      <span className={`px-2 py-0.5 rounded text-xs ${
+                        pos.strategy === '妖股' || pos.strategy === '地天板'
+                          ? 'bg-destructive/10 text-destructive'
+                          : 'bg-primary/10 text-primary'
                       }`}>
                         {pos.strategy || '稳健'}
                       </span>
                     </td>
+                    <td className="p-3 text-right font-mono-num text-muted-foreground">
+                      {pos.stop_loss_price ? `¥${pos.stop_loss_price}` : '-'}
+                    </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
+      </div>
 
-        {/* 导航 */}
-        <div className="flex gap-4 mt-6">
-          <a href="/positions" className="px-4 py-2 bg-primary text-primary-foreground rounded">持仓</a>
-          <a href="/trades" className="px-4 py-2 bg-secondary rounded">交易</a>
-          <a href="/alerts" className="px-4 py-2 bg-secondary rounded">预警</a>
-          <a href="/risk" className="px-4 py-2 bg-secondary rounded">风控</a>
-        </div>
+      {/* 导航 */}
+      <div className="flex gap-2">
+        {['/positions', '/trades', '/alerts', '/risk'].map((href) => (
+          <Link
+            key={href}
+            href={href}
+            className="px-4 py-2 rounded text-sm bg-secondary hover:bg-secondary/80 transition-colors"
+          >
+            {href === '/positions' ? '📈 持仓' : href === '/trades' ? '💹 交易' : href === '/alerts' ? '🔔 预警' : '🛡️ 风控'}
+          </Link>
+        ))}
       </div>
     </div>
   );

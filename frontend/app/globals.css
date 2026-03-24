@@ -2,23 +2,133 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================
+   CSS Variables — A股专用深色主题
+   ============================ */
 :root {
   --background: 222 47% 6%;
   --foreground: 210 40% 98%;
   --card: 222 47% 8%;
   --card-foreground: 210 40% 98%;
+  --popover: 222 47% 9%;
+  --popover-foreground: 210 40% 98%;
   --primary: 217 91% 60%;
   --primary-foreground: 222 47% 6%;
-  --secondary: 217 19% 35%;
-  --muted: 217 19% 35%;
-  --muted-foreground: 215 20% 65%;
+  --secondary: 217 19% 18%;
+  --secondary-foreground: 210 40% 98%;
+  --muted: 217 19% 14%;
+  --muted-foreground: 215 20% 55%;
   --destructive: 0 84% 60%;
+  --destructive-foreground: 210 40% 98%;
   --success: 142 71% 45%;
+  --success-foreground: 222 47% 6%;
   --warning: 38 92% 50%;
-  --border: 217 19% 25%;
+  --warning-foreground: 222 47% 6%;
+  --border: 217 19% 20%;
+  --input: 217 19% 20%;
+  --ring: 217 91% 60%;
   --radius: 0.5rem;
+
+  /* A股专用：涨跌颜色 */
+  --stock-up: 142 76% 45%;    /* 上涨绿 */
+  --stock-down: 0 74% 50%;    /* 下跌红（A股红涨） */
+  --stock-flat: 215 20% 55%;  /* 平盘灰 */
 }
 
-body {
-  @apply bg-background text-foreground;
+/* ============================
+   Base
+   ============================ */
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  /* 滚动条美化 */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: hsl(var(--background)); }
+  ::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: hsl(var(--muted-foreground)); }
+}
+
+/* ============================
+   A股涨跌颜色
+   ============================ */
+
+/* 上涨（A股红） */
+.text-stock-up    { color: hsl(var(--stock-down)); }
+.bg-stock-up      { background-color: hsl(var(--stock-down)); }
+.border-stock-up  { border-color: hsl(var(--stock-down)); }
+
+/* 下跌（A股绿） */
+.text-stock-down  { color: hsl(var(--stock-up)); }
+.bg-stock-down    { background-color: hsl(var(--stock-up)); }
+.border-stock-down{ border-color: hsl(var(--stock-up)); }
+
+/* 涨跌背景（用于卡片/标签） */
+.bg-stock-up-bg   { background-color: hsl(var(--stock-down) / 0.12); }
+.bg-stock-down-bg { background-color: hsl(var(--stock-up) / 0.12); }
+
+/* ============================
+   风控状态颜色
+   ============================ */
+.text-risk-safe    { color: hsl(142 71% 45%); }
+.text-risk-warning { color: hsl(38 92% 50%); }
+.text-risk-danger  { color: hsl(0 84% 60%); }
+
+.bg-risk-safe     { background-color: hsl(142 71% 45% / 0.12); }
+.bg-risk-warning   { background-color: hsl(38 92% 50% / 0.12); }
+.bg-risk-danger    { background-color: hsl(0 84% 60% / 0.12); }
+
+/* ============================
+   动画
+   ============================ */
+
+/* 价格闪烁动画（触发时用 className="animate-flash-up/down"） */
+@keyframes flash-up {
+  0%, 100% { background-color: transparent; }
+  30% { background-color: hsl(var(--stock-down) / 0.25); }
+}
+@keyframes flash-down {
+  0%, 100% { background-color: transparent; }
+  30% { background-color: hsl(var(--stock-up) / 0.25); }
+}
+.animate-flash-up   { animation: flash-up 1.2s ease-out; }
+.animate-flash-down { animation: flash-down 1.2s ease-out; }
+
+/* 脉冲动画（连接中） */
+@keyframes pulse-ring {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
+
+/* ============================
+   组件增强
+   ============================ */
+
+/* 卡片hover效果 */
+.card-hover {
+  @apply transition-all duration-200;
+}
+.card-hover:hover {
+  @apply border-primary/30 shadow-md shadow-primary/5;
+}
+
+/* 表格斑马纹 */
+.table-striped tbody tr:nth-child(odd) {
+  background-color: hsl(var(--muted) / 0.3);
+}
+
+/* 数字字体（等宽） */
+.font-mono-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* 渐变背景 */
+.bg-gradient-card {
+  background: linear-gradient(135deg, hsl(var(--card)) 0%, hsl(var(--muted)) 100%);
 }
